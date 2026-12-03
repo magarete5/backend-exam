@@ -49,6 +49,8 @@ curl -u admin:password "http://127.0.0.1:8000/api/v1/teachers/?school=1&gender=f
 
 ทุก resource รองรับ `POST` (สร้าง), `GET` รายการ, `GET /{id}/` (รายละเอียด), `PUT`/`PATCH` (แก้ไข) และ `DELETE`
 
+รายการแบ่งหน้าละ 20 แถว (`?page=2`) เลือกขนาดได้ด้วย `?page_size=` สูงสุด 100 response ของรายการจึงอยู่ในรูป `{count, next, previous, results}`
+
 หน้ารายละเอียดให้ข้อมูลเพิ่มจากรายการ
 
 - โรงเรียน: `classroom_count`, `teacher_count`, `student_count`
@@ -80,10 +82,10 @@ curl -u admin:password "http://127.0.0.1:8000/api/v1/teachers/?school=1&gender=f
 
 - `4_rest_api/exam_app/settings.py`: เพิ่ม `TEST_REQUEST_DEFAULT_FORMAT: 'json'` เพราะโครงรับเฉพาะ JSON และย้าย `JSONRenderer` ขึ้นก่อน `BrowsableAPIRenderer` เพื่อให้ client ที่ไม่ระบุ Accept ได้ JSON และได้ 204 เมื่อลบ
 - `4_rest_api/exam_app/urls.py`: เพิ่ม `api-auth/` สำหรับเข้าสู่ระบบใน browsable API
+- เพิ่ม `apis/pagination.py` และตั้ง `DEFAULT_PAGINATION_CLASS`
 - เพิ่ม `apis/views/v1/classroom.py` และ `base.py` เพราะโครงไม่มีไฟล์ view ของห้องเรียน
 - เพิ่ม `1_logic_test/test_logic.py`
 
 ## ข้อจำกัดที่ทราบ
 
 - ทดสอบบน Python 3.13 ส่วน `.python-version` ของโจทย์ระบุ 3.10 โค้ดใช้ไวยากรณ์ที่ 3.10 รองรับ แต่ยังไม่ได้รันบน 3.10 จริง
-- รายการยังไม่แบ่งหน้า (pagination) เพราะโจทย์และโครงไม่ได้กำหนด

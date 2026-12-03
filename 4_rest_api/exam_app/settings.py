@@ -72,6 +72,7 @@ REST_FRAMEWORK = {
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend'
     ],
+    'DEFAULT_PAGINATION_CLASS': 'apis.pagination.StandardPagination',
     # The API only parses JSON, so the test client sends JSON too.
     'TEST_REQUEST_DEFAULT_FORMAT': 'json',
 }

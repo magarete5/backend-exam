@@ -52,7 +52,7 @@ class ApiTestCase(APITestCase):
     def ids(self, url: str, **params) -> list[int]:
         response = self.client.get(url, params)
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        return [item["id"] for item in response.data]
+        return [item["id"] for item in response.data["results"]]
 
 
 class RenderingTest(ApiTestCase):
@@ -66,10 +66,41 @@ class RenderingTest(ApiTestCase):
         for room in range(3, 13):
             Classroom.objects.create(school=self.north, grade=1, room=room)
 
-        # The page, the list and one query for every classroom choice with
-        # its school; the count must not grow with the number of classrooms.
-        with self.assertNumQueries(4):
+        # The row count of the page, the page, its classrooms, and one query
+        # for every list of classroom choices with their school. The number
+        # must not grow with the number of classrooms.
+        with self.assertNumQueries(5):
             self.client.get("/api/v1/teachers/", HTTP_ACCEPT="text/html")
+
+
+class PaginationTest(ApiTestCase):
+    def test_lists_come_in_pages(self):
+        for number in range(25):
+            Student.objects.create(
+                first_name=f"Student{number}",
+                last_name="Page",
+                gender=Gender.OTHER,
+            )
+
+        first = self.client.get("/api/v1/students/").data
+        self.assertEqual(first["count"], 28)
+        self.assertEqual(len(first["results"]), 20)
+        self.assertIsNotNone(first["next"])
+
+        second = self.client.get(first["next"]).data
+        self.assertEqual(len(second["results"]), 8)
+        self.assertIsNone(second["next"])
+
+    def test_page_size_can_be_chosen_within_a_limit(self):
+        response = self.client.get("/api/v1/students/", {"page_size": 2})
+        self.assertEqual(len(response.data["results"]), 2)
+
+        response = self.client.get("/api/v1/students/", {"page_size": 1000})
+        self.assertEqual(len(response.data["results"]), 3)
+
+    def test_filters_apply_before_paging(self):
+        response = self.client.get("/api/v1/students/", {"gender": "female"})
+        self.assertEqual(response.data["count"], 1)
 
 
 class AuthenticationTest(ApiTestCase):
