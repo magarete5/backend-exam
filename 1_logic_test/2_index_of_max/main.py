@@ -20,4 +20,12 @@ output = list can not blank
 class Solution:
 
     def find_max_index(self, numbers: list) -> int | str:
-        pass
+        if not numbers:
+            return "list can not blank"
+
+        # One pass. `>` keeps the first index when the maximum occurs twice.
+        max_index = 0
+        for index, number in enumerate(numbers):
+            if number > numbers[max_index]:
+                max_index = index
+        return max_index
