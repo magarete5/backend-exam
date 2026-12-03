@@ -10,6 +10,6 @@ class DetailSerializerViewSet(viewsets.ModelViewSet):
     detail_serializer_class = None
 
     def get_serializer_class(self):
-        if self.action == "retrieve":
+        if self.action == "retrieve" and self.detail_serializer_class:
             return self.detail_serializer_class
         return super().get_serializer_class()

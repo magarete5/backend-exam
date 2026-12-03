@@ -32,13 +32,26 @@ class ClassroomSerializer(serializers.ModelSerializer):
         fields = ["id", "school", "grade", "room"]
 
 
+# The browsable API lists every classroom as a choice and prints each with
+# its school, so the school is fetched with it instead of once per row.
+CLASSROOM_CHOICES = Classroom.objects.select_related("school")
+
+
 class TeacherSerializer(serializers.ModelSerializer):
+    classrooms = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=CLASSROOM_CHOICES
+    )
+
     class Meta:
         model = Teacher
         fields = [*PERSON_FIELDS, "classrooms"]
 
 
 class StudentSerializer(serializers.ModelSerializer):
+    classroom = serializers.PrimaryKeyRelatedField(
+        allow_null=True, required=False, queryset=CLASSROOM_CHOICES
+    )
+
     class Meta:
         model = Student
         fields = [*PERSON_FIELDS, "classroom"]

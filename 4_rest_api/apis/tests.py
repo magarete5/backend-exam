@@ -48,15 +48,28 @@ class ApiTestCase(APITestCase):
 
     def setUp(self):
         self.client.force_authenticate(self.user)
-        # Ask for JSON, as an API client does. Without it the first renderer
-        # of the project is the browsable page, which answers a delete with
-        # 200 and a page instead of 204.
-        self.client.defaults["HTTP_ACCEPT"] = "application/json"
 
     def ids(self, url: str, **params) -> list[int]:
         response = self.client.get(url, params)
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         return [item["id"] for item in response.data]
+
+
+class RenderingTest(ApiTestCase):
+    def test_a_client_that_accepts_anything_gets_json(self):
+        response = self.client.delete(
+            f"/api/v1/students/{self.dara.id}/", HTTP_ACCEPT="*/*"
+        )
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_browsable_form_does_not_query_per_classroom(self):
+        for room in range(3, 13):
+            Classroom.objects.create(school=self.north, grade=1, room=room)
+
+        # The page, the list and one query for every classroom choice with
+        # its school; the count must not grow with the number of classrooms.
+        with self.assertNumQueries(4):
+            self.client.get("/api/v1/teachers/", HTTP_ACCEPT="text/html")
 
 
 class AuthenticationTest(ApiTestCase):
@@ -151,6 +164,13 @@ class ClassroomApiTest(ApiTestCase):
         response = self.client.post("/api/v1/classrooms/", payload)
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_grade_and_room_start_at_one(self):
+        for grade, room in [(0, 1), (1, 0)]:
+            payload = {"school": self.south.id, "grade": grade, "room": room}
+            response = self.client.post("/api/v1/classrooms/", payload)
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_two_schools_can_use_the_same_grade_and_room(self):
         payload = {"school": self.south.id, "grade": 1, "room": 1}

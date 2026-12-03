@@ -21,7 +21,22 @@ python manage.py test apis
 python manage.py runserver
 ```
 
-API อยู่ที่ `http://127.0.0.1:8000/api/v1/` ทุก endpoint ต้องเข้าสู่ระบบ ตาม `DEFAULT_PERMISSION_CLASSES` ที่โครงตั้งไว้ (Basic หรือ Session authentication)
+API อยู่ที่ `http://127.0.0.1:8000/api/v1/` ทุก endpoint ต้องเข้าสู่ระบบ ตาม `DEFAULT_PERMISSION_CLASSES` ที่โครงตั้งไว้ (Basic หรือ Session authentication) เปิดในเบราว์เซอร์แล้วเข้าสู่ระบบได้ที่ `http://127.0.0.1:8000/api-auth/login/`
+
+ตัวอย่างด้วย curl (ใช้ชื่อและรหัสของ superuser ที่สร้างไว้):
+
+```bash
+curl -u admin:password -H "Content-Type: application/json" \
+  -d '{"name": "North High School", "abbreviation": "NHS", "address": "1 North Road"}' \
+  http://127.0.0.1:8000/api/v1/schools/
+curl -u admin:password -H "Content-Type: application/json" \
+  -d '{"school": 1, "grade": 1, "room": 2}' http://127.0.0.1:8000/api/v1/classrooms/
+curl -u admin:password -H "Content-Type: application/json" \
+  -d '{"first_name": "Anna", "last_name": "Smith", "gender": "female", "classrooms": [1]}' \
+  http://127.0.0.1:8000/api/v1/teachers/
+curl -u admin:password http://127.0.0.1:8000/api/v1/schools/1/
+curl -u admin:password "http://127.0.0.1:8000/api/v1/teachers/?school=1&gender=female"
+```
 
 ## Endpoint
 
@@ -56,12 +71,15 @@ API อยู่ที่ `http://127.0.0.1:8000/api/v1/` ทุก endpoint ต
 - ห้องเรียนซ้ำ (ชั้นปีและทับเดียวกัน) ในโรงเรียนเดียวกันไม่ได้
 - ลบห้องเรียนหรือโรงเรียนแล้ว นักเรียนไม่ถูกลบตาม แต่กลายเป็นยังไม่มีห้อง
 - เพศรับ `male`, `female`, `other`
-- ตัวกรองชื่อค้นแบบบางส่วนและไม่สนตัวพิมพ์ ตัวกรองที่อ้าง id ที่ไม่มีอยู่ตอบ 400
+- ตัวกรองชื่อค้นแบบบางส่วนและไม่สนตัวพิมพ์ ตัวกรองที่อ้าง id ที่ไม่มีอยู่ตอบ 400 ชื่อ parameter ใช้ `first_name` และ `last_name` ตามชื่อ field (โจทย์เขียนว่า firstname และ last name)
+- ชั้นปีและทับเริ่มที่ 1
+- ครูหนึ่งคนสอนห้องของต่างโรงเรียนได้ เพราะโจทย์ไม่ได้ห้าม และครูที่ยังไม่มีห้องจะไม่ปรากฏเมื่อกรองตามโรงเรียน
 - serializer ของรายละเอียดแยกจากของรายการและการเขียน และ queryset ของรายละเอียดดึงข้อมูลที่เกี่ยวข้องมาในจำนวน query คงที่
 
 ## สิ่งที่แก้นอกจุดที่โจทย์ให้เติม
 
-- `4_rest_api/exam_app/settings.py`: เพิ่ม `TEST_REQUEST_DEFAULT_FORMAT: 'json'` เพราะโครงรับเฉพาะ JSON
+- `4_rest_api/exam_app/settings.py`: เพิ่ม `TEST_REQUEST_DEFAULT_FORMAT: 'json'` เพราะโครงรับเฉพาะ JSON และย้าย `JSONRenderer` ขึ้นก่อน `BrowsableAPIRenderer` เพื่อให้ client ที่ไม่ระบุ Accept ได้ JSON และได้ 204 เมื่อลบ
+- `4_rest_api/exam_app/urls.py`: เพิ่ม `api-auth/` สำหรับเข้าสู่ระบบใน browsable API
 - เพิ่ม `apis/views/v1/classroom.py` และ `base.py` เพราะโครงไม่มีไฟล์ view ของห้องเรียน
 - เพิ่ม `1_logic_test/test_logic.py`
 

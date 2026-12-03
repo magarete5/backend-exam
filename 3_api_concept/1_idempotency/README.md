@@ -12,11 +12,13 @@ Idempotency คือคุณสมบัติที่ว่า **ส่ง�
 
 | Method | Idempotent | เหตุผล |
 | :--- | :---: | :--- |
-| `GET` | ใช่ | อ่านอย่างเดียว |
+| `GET`, `HEAD`, `OPTIONS` | ใช่ | อ่านอย่างเดียว จึงเป็น safe ด้วย (ไม่เปลี่ยนข้อมูลเลย) |
 | `PUT` | ใช่ | แทนที่ resource ทั้งก้อน ส่งซ้ำก็ได้ค่าเดิม |
 | `DELETE` | ใช่ | ลบไปแล้ว ส่งซ้ำก็ยังถูกลบอยู่ (รอบสองอาจได้ 404 แต่ข้อมูลไม่ต่างจากเดิม) |
 | `PATCH` | แล้วแต่เนื้อหา | `{"status": "paid"}` เป็น แต่ `{"increment": 1}` ไม่เป็น |
 | `POST` | ไม่ | ส่งซ้ำมักได้ resource ใหม่ทุกครั้ง |
+
+safe กับ idempotent ไม่ใช่เรื่องเดียวกัน `PUT` และ `DELETE` เปลี่ยนข้อมูลจึงไม่ safe แต่ส่งซ้ำแล้วผลเท่าเดิมจึงเป็น idempotent
 
 ข้อที่ควรระวังคือ HTTP แค่กำหนดข้อตกลงไว้ คนเขียนโค้ดต้องทำให้เป็นไปตามนั้นเอง ถ้า handler ของ `PUT` ไปบวกยอดสะสม มันก็ไม่เป็น idempotent อยู่ดี
 
@@ -60,6 +62,7 @@ import json
 
 from django.db import IntegrityError, transaction
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -67,23 +70,46 @@ from .models import IdempotencyRecord
 from .serializers import PaymentSerializer
 
 
-def hash_request(data) -> str:
-    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
+def hash_request(request) -> str:
+    # รวม method และ path ด้วย key เดิมที่ endpoint อื่นจึงไม่ได้ผลของ endpoint นี้
+    canonical = json.dumps(
+        [request.method, request.path, request.data],
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def replay(record, request_hash):
+    """คำตอบของคำขอซ้ำ: ผลเดิม หรือปฏิเสธถ้า key เดิมมากับคำขออื่น"""
+    if record.request_hash != request_hash:
+        return Response(
+            {"detail": "This Idempotency-Key was used with a different request."},
+            status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+    return Response(record.response_body, status=record.response_status)
+
+
 class PaymentCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
     def post(self, request):
-        key = request.headers.get("Idempotency-Key")
-        if not key:
+        key = request.headers.get("Idempotency-Key", "")
+        if not 0 < len(key) <= 255:
             return Response(
-                {"detail": "Idempotency-Key header is required."},
+                {"detail": "Send an Idempotency-Key header of up to 255 characters."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        request_hash = hash_request(request)
+
+        # ดู key ก่อน validate: ถ้าตรวจข้อมูลก่อน คำขอซ้ำของ order ที่จ่ายแล้ว
+        # จะได้ 400 "already exists" แทนผล 201 เดิม
+        record = IdempotencyRecord.objects.filter(user=request.user, key=key).first()
+        if record:
+            return replay(record, request_hash)
 
         serializer = PaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        request_hash = hash_request(request.data)
 
         try:
             # สร้าง payment และบันทึก key ใน transaction เดียวกัน
@@ -99,18 +125,16 @@ class PaymentCreateView(APIView):
                     response_body=body,
                 )
         except IntegrityError:
-            record = IdempotencyRecord.objects.filter(
-                user=request.user, key=key
-            ).first()
-            if record is None:
-                raise  # ไม่ได้ชนเพราะ key ซ้ำ ปล่อยให้เป็น error ตามปกติ
-            if record.request_hash != request_hash:
-                return Response(
-                    {"detail": "This Idempotency-Key was used with a different request."},
-                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                )
-            # key นี้เคยทำสำเร็จแล้ว คืนผลเดิม ไม่สร้าง payment ซ้ำ
-            return Response(record.response_body, status=record.response_status)
+            # คำขอที่ใช้ key เดียวกันเข้ามาพร้อมกันและ commit ไปก่อน: ตัวนี้ถูก
+            # rollback ทั้งหมด payment จึงไม่ซ้ำ แล้วคืนผลของตัวที่สำเร็จ
+            record = IdempotencyRecord.objects.filter(user=request.user, key=key).first()
+            if record:
+                return replay(record, request_hash)
+            # ชน constraint อื่น เช่น order นี้จ่ายไปแล้วด้วย key อื่น
+            return Response(
+                {"detail": "This payment conflicts with an existing one."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         return Response(body, status=status.HTTP_201_CREATED)
 ```
@@ -118,6 +142,7 @@ class PaymentCreateView(APIView):
 ฝั่ง client ใช้ key เดียวตลอดการลองใหม่
 
 ```python
+import time
 import uuid
 
 import requests
@@ -133,8 +158,11 @@ for attempt in range(3):
             timeout=5,
         )
         break
-    except requests.Timeout:
-        continue  # ส่งซ้ำด้วย key เดิมได้
+    except (requests.Timeout, requests.ConnectionError):
+        # ไม่รู้ว่า server ทำไปแล้วหรือยัง ส่งซ้ำด้วย key เดิมได้อย่างปลอดภัย
+        time.sleep(2**attempt)
+else:
+    raise RuntimeError("Payment request failed after 3 attempts")
 ```
 
 ### จุดที่ผมคิดว่าพลาดง่าย

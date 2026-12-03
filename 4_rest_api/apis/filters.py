@@ -3,6 +3,11 @@ from django_filters import FilterSet, filters
 from apis.models import Classroom, Gender, School, Student, Teacher
 
 
+# The browsable API renders these as choices and prints each classroom with
+# its school, so the school is fetched with it instead of once per row.
+CLASSROOMS = Classroom.objects.select_related("school")
+
+
 class SchoolFilter(FilterSet):
     name = filters.CharFilter(lookup_expr="icontains")
 
@@ -34,7 +39,7 @@ class TeacherFilter(PersonFilter):
         distinct=True,
     )
     classroom = filters.ModelChoiceFilter(
-        field_name="classrooms", queryset=Classroom.objects.all()
+        field_name="classrooms", queryset=CLASSROOMS
     )
 
     class Meta:
@@ -46,6 +51,7 @@ class StudentFilter(PersonFilter):
     school = filters.ModelChoiceFilter(
         field_name="classroom__school", queryset=School.objects.all()
     )
+    classroom = filters.ModelChoiceFilter(queryset=CLASSROOMS)
 
     class Meta:
         model = Student

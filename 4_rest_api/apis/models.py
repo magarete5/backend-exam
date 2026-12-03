@@ -1,3 +1,4 @@
+from django.core.validators import MinValueValidator
 from django.db import models
 
 
@@ -25,9 +26,10 @@ class Classroom(models.Model):
     school = models.ForeignKey(
         School, on_delete=models.CASCADE, related_name="classrooms"
     )
-    grade = models.PositiveSmallIntegerField()
+    # Grades and rooms are counted from 1: there is no grade 0 or room 0/0.
+    grade = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     # The number after the slash ("ทับ").
-    room = models.PositiveSmallIntegerField()
+    room = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
 
     class Meta:
         ordering = ["school_id", "grade", "room"]
