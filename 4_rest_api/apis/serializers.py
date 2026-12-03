@@ -1,4 +1,69 @@
 from rest_framework import serializers
 
+from apis.models import Classroom, School, Student, Teacher
 
-# code here
+PERSON_FIELDS = ["id", "first_name", "last_name", "gender"]
+
+
+class SchoolSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = School
+        fields = ["id", "name", "abbreviation", "address"]
+
+
+class SchoolDetailSerializer(SchoolSerializer):
+    # Annotated by the view's queryset, so the detail costs one query.
+    classroom_count = serializers.IntegerField(read_only=True)
+    teacher_count = serializers.IntegerField(read_only=True)
+    student_count = serializers.IntegerField(read_only=True)
+
+    class Meta(SchoolSerializer.Meta):
+        fields = [
+            *SchoolSerializer.Meta.fields,
+            "classroom_count",
+            "teacher_count",
+            "student_count",
+        ]
+
+
+class ClassroomSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Classroom
+        fields = ["id", "school", "grade", "room"]
+
+
+class TeacherSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Teacher
+        fields = [*PERSON_FIELDS, "classrooms"]
+
+
+class StudentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Student
+        fields = [*PERSON_FIELDS, "classroom"]
+
+
+class PersonSummarySerializer(serializers.Serializer):
+    """A teacher or a student as listed inside a classroom."""
+
+    id = serializers.IntegerField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+    gender = serializers.CharField()
+
+
+class ClassroomDetailSerializer(ClassroomSerializer):
+    teachers = PersonSummarySerializer(many=True, read_only=True)
+    students = PersonSummarySerializer(many=True, read_only=True)
+
+    class Meta(ClassroomSerializer.Meta):
+        fields = [*ClassroomSerializer.Meta.fields, "teachers", "students"]
+
+
+class TeacherDetailSerializer(TeacherSerializer):
+    classrooms = ClassroomSerializer(many=True, read_only=True)
+
+
+class StudentDetailSerializer(StudentSerializer):
+    classroom = ClassroomSerializer(read_only=True)
