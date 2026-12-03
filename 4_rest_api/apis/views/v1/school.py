@@ -16,10 +16,9 @@ class SchoolViewSet(DetailSerializerViewSet):
         queryset = super().get_queryset()
         if self.action != "retrieve":
             return queryset
-        # The three joins multiply each other's rows, hence `distinct`. It
-        # also counts a teacher of several classrooms of the school once.
+        # The three joins multiply each other's rows, hence `distinct`.
         return queryset.annotate(
             classroom_count=Count("classrooms", distinct=True),
-            teacher_count=Count("classrooms__teachers", distinct=True),
+            teacher_count=Count("teachers", distinct=True),
             student_count=Count("classrooms__students", distinct=True),
         )

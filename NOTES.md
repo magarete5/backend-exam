@@ -32,7 +32,7 @@ curl -u admin:password -H "Content-Type: application/json" \
 curl -u admin:password -H "Content-Type: application/json" \
   -d '{"school": 1, "grade": 1, "room": 2}' http://127.0.0.1:8000/api/v1/classrooms/
 curl -u admin:password -H "Content-Type: application/json" \
-  -d '{"first_name": "Anna", "last_name": "Smith", "gender": "female", "classrooms": [1]}' \
+  -d '{"first_name": "Anna", "last_name": "Smith", "gender": "female", "school": 1, "classrooms": [1]}' \
   http://127.0.0.1:8000/api/v1/teachers/
 curl -u admin:password http://127.0.0.1:8000/api/v1/schools/1/
 curl -u admin:password "http://127.0.0.1:8000/api/v1/teachers/?school=1&gender=female"
@@ -55,7 +55,7 @@ curl -u admin:password "http://127.0.0.1:8000/api/v1/teachers/?school=1&gender=f
 
 - โรงเรียน: `classroom_count`, `teacher_count`, `student_count`
 - ห้องเรียน: `teachers`, `students`
-- ครู: `classrooms` แบบเต็ม
+- ครู: `school` และ `classrooms` แบบเต็ม
 - นักเรียน: `classroom` แบบเต็ม
 
 ## การตัดสินใจที่โจทย์ไม่ได้ระบุ
@@ -69,13 +69,12 @@ curl -u admin:password "http://127.0.0.1:8000/api/v1/teachers/?school=1&gender=f
 
 **REST API**
 
-- ครูไม่มีคอลัมน์โรงเรียนของตัวเอง โรงเรียนของครูได้จากห้องเรียนที่สอน ตามความสัมพันธ์ที่โจทย์ให้ ครูที่สอนหลายห้องในโรงเรียนเดียวกันจึงถูกนับและแสดงครั้งเดียว
+- ครูสังกัดโรงเรียนหนึ่งแห่ง (`school`) แม้ยังไม่มีห้อง จึงถูกนับในโรงเรียนและพบเมื่อกรองตามโรงเรียน ห้องที่ครูสอนต้องเป็นห้องของโรงเรียนนั้น ครูที่สอนหลายห้องถูกนับครั้งเดียว
 - ห้องเรียนซ้ำ (ชั้นปีและทับเดียวกัน) ในโรงเรียนเดียวกันไม่ได้
 - ลบห้องเรียนหรือโรงเรียนแล้ว นักเรียนไม่ถูกลบตาม แต่กลายเป็นยังไม่มีห้อง
 - เพศรับ `male`, `female`, `other`
 - ตัวกรองชื่อค้นแบบบางส่วนและไม่สนตัวพิมพ์ ตัวกรองที่อ้าง id ที่ไม่มีอยู่ตอบ 400 ชื่อ parameter ใช้ `first_name` และ `last_name` ตามชื่อ field (โจทย์เขียนว่า firstname และ last name)
 - ชั้นปีและทับเริ่มที่ 1
-- ครูหนึ่งคนสอนห้องของต่างโรงเรียนได้ เพราะโจทย์ไม่ได้ห้าม และครูที่ยังไม่มีห้องจะไม่ปรากฏเมื่อกรองตามโรงเรียน
 - serializer ของรายละเอียดแยกจากของรายการและการเขียน และ queryset ของรายละเอียดดึงข้อมูลที่เกี่ยวข้องมาในจำนวน query คงที่
 
 ## สิ่งที่แก้นอกจุดที่โจทย์ให้เติม

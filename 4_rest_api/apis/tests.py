@@ -23,15 +23,27 @@ class ApiTestCase(APITestCase):
         cls.north_1_2 = Classroom.objects.create(school=cls.north, grade=1, room=2)
         cls.south_2_1 = Classroom.objects.create(school=cls.south, grade=2, room=1)
 
-        # Anna teaches two classrooms of the same school, Boris one in each.
+        # Anna teaches two classrooms of the north school, Boris one of them,
+        # Dao the south one. Erin works at the north school, no classroom yet.
         cls.anna = Teacher.objects.create(
-            first_name="Anna", last_name="Smith", gender=Gender.FEMALE
+            first_name="Anna", last_name="Smith", gender=Gender.FEMALE,
+            school=cls.north,
         )
         cls.anna.classrooms.set([cls.north_1_1, cls.north_1_2])
         cls.boris = Teacher.objects.create(
-            first_name="Boris", last_name="Jones", gender=Gender.MALE
+            first_name="Boris", last_name="Jones", gender=Gender.MALE,
+            school=cls.north,
         )
-        cls.boris.classrooms.set([cls.north_1_1, cls.south_2_1])
+        cls.boris.classrooms.set([cls.north_1_1])
+        cls.dao = Teacher.objects.create(
+            first_name="Dao", last_name="Kaew", gender=Gender.OTHER,
+            school=cls.south,
+        )
+        cls.dao.classrooms.set([cls.south_2_1])
+        cls.erin = Teacher.objects.create(
+            first_name="Erin", last_name="Moss", gender=Gender.FEMALE,
+            school=cls.north,
+        )
 
         cls.chai = Student.objects.create(
             first_name="Chai", last_name="Smith", gender=Gender.MALE,
@@ -143,8 +155,9 @@ class SchoolApiTest(ApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["name"], "North High School")
         self.assertEqual(response.data["classroom_count"], 2)
-        # Anna teaches two of its classrooms but is one teacher.
-        self.assertEqual(response.data["teacher_count"], 2)
+        # Anna teaches two of its classrooms but is one teacher, and Erin
+        # counts although she has no classroom yet.
+        self.assertEqual(response.data["teacher_count"], 3)
         self.assertEqual(response.data["student_count"], 2)
 
     def test_detail_of_an_empty_school_counts_zero(self):
@@ -168,13 +181,14 @@ class SchoolApiTest(ApiTestCase):
         self.north.refresh_from_db()
         self.assertEqual(self.north.abbreviation, "NH")
 
-    def test_delete_removes_its_classrooms_and_keeps_the_people(self):
+    def test_delete_removes_its_classrooms_and_teachers_but_not_students(self):
         response = self.client.delete(f"/api/v1/schools/{self.south.id}/")
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Classroom.objects.filter(school=self.south.id).exists())
         self.ekk.refresh_from_db()
         self.assertIsNone(self.ekk.classroom)
+        self.assertFalse(Teacher.objects.filter(id=self.dao.id).exists())
         self.assertTrue(Teacher.objects.filter(id=self.boris.id).exists())
 
     def test_unknown_school_is_not_found(self):
@@ -267,7 +281,8 @@ class TeacherApiTest(ApiTestCase):
             "first_name": "Fah",
             "last_name": "Lee",
             "gender": "female",
-            "classrooms": [self.north_1_2.id, self.south_2_1.id],
+            "school": self.north.id,
+            "classrooms": [self.north_1_1.id, self.north_1_2.id],
         }
         response = self.client.post("/api/v1/teachers/", payload)
 
@@ -275,8 +290,44 @@ class TeacherApiTest(ApiTestCase):
         teacher = Teacher.objects.get(id=response.data["id"])
         self.assertEqual(teacher.classrooms.count(), 2)
 
-    def test_create_without_a_classroom(self):
+    def test_create_requires_a_school(self):
         payload = {"first_name": "Fah", "last_name": "Lee", "gender": "female"}
+        response = self.client.post("/api/v1/teachers/", payload)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("school", response.data)
+
+    def test_classrooms_must_be_of_the_teachers_school(self):
+        payload = {
+            "first_name": "Fah",
+            "last_name": "Lee",
+            "gender": "female",
+            "school": self.north.id,
+            "classrooms": [self.north_1_1.id, self.south_2_1.id],
+        }
+        response = self.client.post("/api/v1/teachers/", payload)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("classrooms", response.data)
+
+    def test_moving_school_needs_classrooms_of_the_new_school(self):
+        url = f"/api/v1/teachers/{self.boris.id}/"
+
+        response = self.client.patch(url, {"school": self.south.id})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.client.patch(
+            url, {"school": self.south.id, "classrooms": [self.south_2_1.id]}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_create_without_a_classroom(self):
+        payload = {
+            "first_name": "Fah",
+            "last_name": "Lee",
+            "gender": "female",
+            "school": self.south.id,
+        }
         response = self.client.post("/api/v1/teachers/", payload)
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -289,14 +340,13 @@ class TeacherApiTest(ApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("gender", response.data)
 
-    def test_filter_by_school_lists_a_teacher_once(self):
-        # Anna has two classrooms in the north school.
+    def test_filter_by_school_includes_teachers_without_a_classroom(self):
         self.assertEqual(
             self.ids("/api/v1/teachers/", school=self.north.id),
-            [self.anna.id, self.boris.id],
+            [self.anna.id, self.boris.id, self.erin.id],
         )
         self.assertEqual(
-            self.ids("/api/v1/teachers/", school=self.south.id), [self.boris.id]
+            self.ids("/api/v1/teachers/", school=self.south.id), [self.dao.id]
         )
 
     def test_filter_by_classroom(self):
@@ -314,13 +364,14 @@ class TeacherApiTest(ApiTestCase):
     def test_filters_combine(self):
         self.assertEqual(
             self.ids("/api/v1/teachers/", school=self.north.id, gender="female"),
-            [self.anna.id],
+            [self.anna.id, self.erin.id],
         )
 
     def test_detail_lists_classrooms(self):
-        response = self.client.get(f"/api/v1/teachers/{self.boris.id}/")
+        response = self.client.get(f"/api/v1/teachers/{self.anna.id}/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["school"], self.north.id)
         self.assertEqual(
             response.data["classrooms"],
             [
@@ -331,10 +382,10 @@ class TeacherApiTest(ApiTestCase):
                     "room": 1,
                 },
                 {
-                    "id": self.south_2_1.id,
-                    "school": self.south.id,
-                    "grade": 2,
-                    "room": 1,
+                    "id": self.north_1_2.id,
+                    "school": self.north.id,
+                    "grade": 1,
+                    "room": 2,
                 },
             ],
         )
@@ -342,11 +393,11 @@ class TeacherApiTest(ApiTestCase):
     def test_update_replaces_the_classrooms(self):
         response = self.client.patch(
             f"/api/v1/teachers/{self.anna.id}/",
-            {"classrooms": [self.south_2_1.id]},
+            {"classrooms": [self.north_1_2.id]},
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(list(self.anna.classrooms.all()), [self.south_2_1])
+        self.assertEqual(list(self.anna.classrooms.all()), [self.north_1_2])
 
     def test_delete(self):
         response = self.client.delete(f"/api/v1/teachers/{self.anna.id}/")

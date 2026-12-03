@@ -44,7 +44,19 @@ class TeacherSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Teacher
-        fields = [*PERSON_FIELDS, "classrooms"]
+        fields = [*PERSON_FIELDS, "school", "classrooms"]
+
+    def validate(self, attrs):
+        # On a partial update the field that is not sent keeps its value.
+        school = attrs.get("school") or self.instance.school
+        classrooms = attrs.get(
+            "classrooms", self.instance.classrooms.all() if self.instance else []
+        )
+        if any(classroom.school_id != school.id for classroom in classrooms):
+            raise serializers.ValidationError(
+                {"classrooms": "A teacher can only teach classrooms of their own school."}
+            )
+        return attrs
 
 
 class StudentSerializer(serializers.ModelSerializer):

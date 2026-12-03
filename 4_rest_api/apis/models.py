@@ -60,8 +60,12 @@ class Person(models.Model):
 
 
 class Teacher(Person):
-    # A teacher teaches in many classrooms and a classroom has many teachers.
-    # The school of a teacher follows from those classrooms.
+    # A teacher works at one school, also before being given a classroom.
+    school = models.ForeignKey(
+        School, on_delete=models.CASCADE, related_name="teachers"
+    )
+    # A teacher teaches in many classrooms of that school, and a classroom
+    # has many teachers.
     classrooms = models.ManyToManyField(
         Classroom, related_name="teachers", blank=True
     )

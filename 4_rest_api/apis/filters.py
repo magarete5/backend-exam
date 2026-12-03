@@ -31,13 +31,6 @@ class PersonFilter(FilterSet):
 
 
 class TeacherFilter(PersonFilter):
-    # A teacher reaches a school through several classrooms, so the join can
-    # return the same teacher more than once: `distinct` removes the repeats.
-    school = filters.ModelChoiceFilter(
-        field_name="classrooms__school",
-        queryset=School.objects.all(),
-        distinct=True,
-    )
     classroom = filters.ModelChoiceFilter(
         field_name="classrooms", queryset=CLASSROOMS
     )
