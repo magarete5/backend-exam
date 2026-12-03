@@ -266,6 +266,17 @@ class ClassroomApiTest(ApiTestCase):
         self.north_1_2.refresh_from_db()
         self.assertEqual(self.north_1_2.room, 5)
 
+    def test_a_classroom_with_teachers_cannot_change_school(self):
+        url = f"/api/v1/classrooms/{self.north_1_2.id}/"
+
+        response = self.client.patch(url, {"school": self.south.id})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("school", response.data)
+
+        self.anna.classrooms.remove(self.north_1_2)
+        response = self.client.patch(url, {"school": self.south.id})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
     def test_delete_leaves_its_students_unassigned(self):
         response = self.client.delete(f"/api/v1/classrooms/{self.north_1_1.id}/")
 

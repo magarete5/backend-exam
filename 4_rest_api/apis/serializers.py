@@ -31,6 +31,17 @@ class ClassroomSerializer(serializers.ModelSerializer):
         model = Classroom
         fields = ["id", "school", "grade", "room"]
 
+    def validate(self, attrs):
+        # Its teachers would then teach a classroom of another school. Its
+        # students simply move with it.
+        school = attrs.get("school")
+        moving = self.instance and school and school != self.instance.school
+        if moving and self.instance.teachers.exists():
+            raise serializers.ValidationError(
+                {"school": "Move this classroom's teachers to another classroom first."}
+            )
+        return attrs
+
 
 # The browsable API lists every classroom as a choice and prints each with
 # its school, so the school is fetched with it instead of once per row.
